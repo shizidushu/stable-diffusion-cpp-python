@@ -5,6 +5,11 @@ from contextlib import ExitStack
 import stable_diffusion_cpp.stable_diffusion_cpp as sd_cpp
 from ._utils import suppress_stdout_stderr
 
+
+def _prepend_backend_assignment(spec: str, assignment: str) -> str:
+    """Mirror of the upstream CLI's backend assignment builder."""
+    return assignment if not spec else f"{assignment},{spec}"
+
 # ===========================================
 # Stable Diffusion Model
 # ===========================================
@@ -34,35 +39,61 @@ class _StableDiffusionModel:
         embedding_count: int,
         photo_maker_path: str,
         tensor_type_rules: str,
-        vae_decode_only: bool,
         n_threads: int,
         wtype: int,
         rng_type: int,
         sampler_rng_type: int,
         prediction: int,
         lora_apply_mode: int,
-        offload_params_to_cpu: bool,
         enable_mmap: bool,
-        keep_clip_on_cpu: bool,
-        keep_control_net_on_cpu: bool,
-        keep_vae_on_cpu: bool,
         flash_attn: bool,
         diffusion_flash_attn: bool,
         tae_preview_only: bool,
         diffusion_conv_direct: bool,
         vae_conv_direct: bool,
-        circular_x: bool,
-        circular_y: bool,
         force_sdxl_vae_conv_scale: bool,
-        chroma_use_dit_mask: bool,
-        chroma_use_t5_mask: bool,
-        chroma_t5_mask_pad: int,
-        qwen_image_zero_cond_t: bool,
-        max_vram: float,
-        verbose: bool,
+        max_vram: str,
+        backend: str = "",
+        params_backend: str = "",
+        offload_params_to_cpu: bool = False,
+        keep_clip_on_cpu: bool = False,
+        keep_control_net_on_cpu: bool = False,
+        keep_vae_on_cpu: bool = False,
+        split_mode: str = "",
+        auto_fit: bool = False,
+        rpc_servers: str = "",
+        model_args: str = "",
+        disable_segmented_compute: bool = False,
+        batched_cfg: bool = False,
+        linear_scale: float = 0.0,
+        attn_scale: float = 0.0,
+        tokenizer: str = "",
+        sage_attn: bool = False,
+        conditioning_cache_size: int = 0,
+        flash_attn_mode: str = "",
+        conv_direct_mode: str = "",
+        disable_prefetch: bool = False,
+        eager_load: bool = False,
+        vae_format: int = sd_cpp.SDVaeFormat.SD_VAE_FORMAT_AUTO,
+        verbose: bool = True,
     ):
         self._exit_stack = ExitStack()
         self.model = None
+
+        # The per-module CPU flags became backend assignment specs upstream; this
+        # mirrors the CLI's own translation so the Python flags keep their meaning.
+        effective_backend = backend
+        effective_params_backend = params_backend
+
+        if keep_clip_on_cpu:
+            effective_backend = _prepend_backend_assignment(effective_backend, "te=cpu")
+        if keep_vae_on_cpu:
+            effective_backend = _prepend_backend_assignment(effective_backend, "vae=cpu")
+        if keep_control_net_on_cpu:
+            effective_backend = _prepend_backend_assignment(effective_backend, "controlnet=cpu")
+        if offload_params_to_cpu:
+            effective_params_backend = _prepend_backend_assignment(effective_params_backend, "*=cpu")
+
         self.params = sd_cpp.sd_ctx_params_t(
             model_path=model_path.encode("utf-8"),
             clip_l_path=clip_l_path.encode("utf-8"),
@@ -80,32 +111,38 @@ class _StableDiffusionModel:
             embedding_count=embedding_count,
             photo_maker_path=photo_maker_path.encode("utf-8"),
             tensor_type_rules=tensor_type_rules.encode("utf-8"),
-            vae_decode_only=vae_decode_only,
-            free_params_immediately=False,  # Don't unload model
             n_threads=n_threads,
             wtype=wtype,
             rng_type=rng_type,
             sampler_rng_type=sampler_rng_type,
             prediction=prediction,
             lora_apply_mode=lora_apply_mode,
-            offload_params_to_cpu=offload_params_to_cpu,
             enable_mmap=enable_mmap,
-            keep_clip_on_cpu=keep_clip_on_cpu,
-            keep_control_net_on_cpu=keep_control_net_on_cpu,
-            keep_vae_on_cpu=keep_vae_on_cpu,
             flash_attn=flash_attn,
             diffusion_flash_attn=diffusion_flash_attn,
             tae_preview_only=tae_preview_only,
             diffusion_conv_direct=diffusion_conv_direct,
             vae_conv_direct=vae_conv_direct,
-            circular_x=circular_x,
-            circular_y=circular_y,
             force_sdxl_vae_conv_scale=force_sdxl_vae_conv_scale,
-            chroma_use_dit_mask=chroma_use_dit_mask,
-            chroma_use_t5_mask=chroma_use_t5_mask,
-            chroma_t5_mask_pad=chroma_t5_mask_pad,
-            qwen_image_zero_cond_t=qwen_image_zero_cond_t,
-            max_vram=max_vram,
+            vae_format=vae_format,
+            max_vram=max_vram.encode("utf-8"),
+            disable_prefetch=disable_prefetch,
+            eager_load=eager_load,
+            backend=effective_backend.encode("utf-8"),
+            params_backend=effective_params_backend.encode("utf-8"),
+            split_mode=split_mode.encode("utf-8"),
+            auto_fit=auto_fit,
+            rpc_servers=rpc_servers.encode("utf-8"),
+            model_args=model_args.encode("utf-8"),
+            disable_segmented_compute=disable_segmented_compute,
+            batched_cfg=batched_cfg,
+            linear_scale=linear_scale,
+            attn_scale=attn_scale,
+            tokenizer=tokenizer.encode("utf-8"),
+            sage_attn=sage_attn,
+            conditioning_cache_size=conditioning_cache_size,
+            flash_attn_mode=flash_attn_mode.encode("utf-8"),
+            conv_direct_mode=conv_direct_mode.encode("utf-8"),
         )
 
         # Load the free_sd_ctx function
@@ -160,14 +197,16 @@ class _UpscalerModel:
     def __init__(
         self,
         upscaler_path: str,
-        offload_params_to_cpu: bool,
         direct: bool,
         n_threads: int,
         tile_size: int,
-        verbose: bool,
+        backend: str = "",
+        params_backend: str = "",
+        verbose: bool = True,
     ):
         self.upscaler_path = upscaler_path
-        self.offload_params_to_cpu = offload_params_to_cpu
+        self.backend = backend
+        self.params_backend = params_backend
         self.direct = direct
         self.n_threads = n_threads
         self.tile_size = tile_size
@@ -188,10 +227,11 @@ class _UpscalerModel:
             # Load the image upscaling model ctx
             self.upscaler = sd_cpp.new_upscaler_ctx(
                 upscaler_path.encode("utf-8"),
-                self.offload_params_to_cpu,
                 self.direct,
                 self.n_threads,
                 self.tile_size,
+                self.backend.encode("utf-8"),
+                self.params_backend.encode("utf-8"),
             )
 
             # Check if the model was loaded successfully

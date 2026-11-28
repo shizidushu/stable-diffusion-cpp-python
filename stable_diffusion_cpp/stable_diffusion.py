@@ -4,8 +4,9 @@ import ctypes
 import random
 import contextlib
 import multiprocessing
+import warnings
 from ctypes import c_uint32
-from typing import Dict, List, Union, Literal, Callable, Optional
+from typing import Dict, List, Tuple, Union, Literal, Callable, Optional
 from pathlib import Path
 
 from PIL import Image
@@ -13,7 +14,7 @@ from PIL import Image
 import stable_diffusion_cpp as sd_cpp
 from ._utils import suppress_stdout_stderr
 from ._logger import log_event, set_verbose
-from ._internals import _UpscalerModel, _StableDiffusionModel
+from ._internals import _UpscalerModel, _StableDiffusionModel, _prepend_backend_assignment
 from stable_diffusion_cpp import (
     Preview,
     RNGType,
@@ -24,6 +25,7 @@ from stable_diffusion_cpp import (
     SampleMethod,
     LoraApplyMode,
     SDHiresUpscaler,
+    SDVaeFormat,
 )
 
 
@@ -74,7 +76,25 @@ class StableDiffusion:
         chroma_use_t5_mask: bool = False,
         chroma_t5_mask_pad: int = 1,
         qwen_image_zero_cond_t: bool = False,
-        max_vram: float = 0,
+        max_vram: Union[str, float, int] = 0,
+        backend: str = "",
+        params_backend: str = "",
+        split_mode: str = "",
+        auto_fit: bool = False,
+        rpc_servers: str = "",
+        model_args: str = "",
+        disable_segmented_compute: bool = False,
+        batched_cfg: bool = False,
+        linear_scale: float = 0.0,
+        attn_scale: float = 0.0,
+        tokenizer: str = "",
+        sage_attn: bool = False,
+        conditioning_cache_size: int = 0,
+        flash_attn_mode: str = "",
+        conv_direct_mode: str = "",
+        disable_prefetch: bool = False,
+        eager_load: bool = False,
+        vae_format: Union[str, SDVaeFormat, int] = "auto",
         image_resize_method: str = "crop",
         verbose: bool = True,
     ):
@@ -109,31 +129,53 @@ class StableDiffusion:
             embedding_paths: List of paths to embedding files.
             photo_maker_path: Path to PhotoMaker model.
             tensor_type_rules: Weight type per tensor pattern (example: "^vae\\.=f16,model\\.=q8_0")
-            vae_decode_only: Process vae in decode only mode.
+            vae_decode_only: Deprecated. The upstream C API no longer exposes a decode-only VAE mode.
             n_threads: Number of threads to use for generation (default: half the number of CPUs).
             wtype: The weight type (default: automatically determines the weight type of the model file).
             rng_type: Random number generator.
             sampler_rng_type: Random number generator for sampler.
             prediction: Prediction type override.
             lora_apply_mode: The way to apply LoRA, (default: "auto"). In auto mode, if the model weights contain any quantized parameters, the "at_runtime" mode will be used; otherwise, "immediately" will be used. The "immediately" mode may have precision and compatibility issues with quantized parameters, but it usually offers faster inference speed and, in some cases, lower memory usage. The "at_runtime" mode, on the other hand, is exactly the opposite.
-            offload_params_to_cpu: Place the weights in RAM to save VRAM, and automatically load them into VRAM when needed.
+            offload_params_to_cpu: Place the weights in RAM to save VRAM, and automatically load them into VRAM when needed. Expressed upstream as the params backend assignment "*=cpu".
             enable_mmap: Whether to memory-map model.
-            keep_clip_on_cpu: Keep clip in CPU (for low vram).
-            keep_control_net_on_cpu: Keep Control Net in CPU (for low vram).
-            keep_vae_on_cpu: Keep vae in CPU (for low vram).
+            keep_clip_on_cpu: Keep clip in CPU (for low vram). Expressed upstream as the backend assignment "te=cpu".
+            keep_control_net_on_cpu: Keep Control Net in CPU (for low vram). Expressed upstream as the backend assignment "controlnet=cpu".
+            keep_vae_on_cpu: Keep vae in CPU (for low vram). Expressed upstream as the backend assignment "vae=cpu".
             flash_attn: Use flash attention (can reduce memory usage significantly).
             diffusion_flash_attn: Use flash attention in the diffusion model only.
             tae_preview_only: Prevents usage of taesd for decoding the final image (for use with preview="tae").
             diffusion_conv_direct: Use Conv2d direct in the diffusion model.
             vae_conv_direct: Use Conv2d direct in the vae model (should improve performance).
-            circular_x: Enable circular RoPE wrapping on x-axis (width) only.
-            circular_y: Enable circular RoPE wrapping on y-axis (height) only.
+            circular_x: Enable circular RoPE wrapping on x-axis (width) only. Applied per generation request.
+            circular_y: Enable circular RoPE wrapping on y-axis (height) only. Applied per generation request.
             force_sdxl_vae_conv_scale: Force use of conv scale on SDXL vae.
-            chroma_use_dit_mask: Use DiT mask for Chroma.
-            chroma_use_t5_mask: Use T5 mask for Chroma.
-            chroma_t5_mask_pad: T5 mask padding size of Chroma.
-            qwen_image_zero_cond_t: Enable zero_cond_t for Qwen image.
+            chroma_use_dit_mask: Deprecated. The upstream C API no longer exposes a DiT mask toggle for Chroma.
+            chroma_use_t5_mask: Deprecated. The upstream C API no longer exposes a T5 mask toggle for Chroma.
+            chroma_t5_mask_pad: Deprecated. The upstream C API no longer exposes a T5 mask padding size for Chroma.
+            qwen_image_zero_cond_t: Deprecated. The upstream C API no longer exposes zero_cond_t for Qwen image.
             max_vram: Maximum VRAM budget in GiB for graph-cut segmented execution. 0 disables graph splitting.
+                Also accepts a per-device budget spec such as "cuda:0=8,cuda:1=8".
+            backend: Backend assignment spec for the model, e.g. "te=cpu,vae=cuda".
+            params_backend: Backend assignment spec for the model weights, e.g. "*=cpu".
+            split_mode: Weight distribution for multi-device modules ("layer" (default) or "row"), or per-module
+                assignments such as "diffusion=row".
+            auto_fit: Automatically fit the model onto the available devices.
+            rpc_servers: Comma-separated RPC endpoints hosting additional backends.
+            model_args: Extra arguments passed to the model loader.
+            disable_segmented_compute: Force monolithic graph execution even when automatic graph cutting
+                would fit memory better.
+            batched_cfg: Run the conditional and unconditional CFG branches in one batched UNet forward
+                when supported.
+            linear_scale: Override linear input scaling; 0 keeps the model default.
+            attn_scale: Override flash-attention K/V scaling; 0 keeps the model default.
+            tokenizer: tokenizer.json path or main=FILE,clip-l=FILE,clip-g=FILE assignments.
+            sage_attn: Use SageAttention.
+            conditioning_cache_size: Maximum cached conditioning entries per context; 0 disables caching.
+            flash_attn_mode: on/off/auto or module assignments (e.g. "auto,te=off").
+            conv_direct_mode: on/off/auto or diffusion/vae/controlnet assignments.
+            disable_prefetch: Disable asynchronous next-segment weight prefetch.
+            eager_load: Load all params into the params backend at model-load time instead of lazily.
+            vae_format: VAE format override ("auto" by default).
             image_resize_method: Method to resize images for init, mask, control and reference images ("crop" or "resize").
             verbose: Print verbose output.
 
@@ -188,9 +230,43 @@ class StableDiffusion:
         self.chroma_use_t5_mask = chroma_use_t5_mask
         self.chroma_t5_mask_pad = chroma_t5_mask_pad
         self.qwen_image_zero_cond_t = qwen_image_zero_cond_t
-        self.max_vram = max_vram
+        self.max_vram = max_vram if isinstance(max_vram, str) else f"{max_vram:g}"
+        self.backend = backend
+        self.params_backend = params_backend
+        self.split_mode = split_mode
+        self.auto_fit = auto_fit
+        self.rpc_servers = rpc_servers
+        self.model_args = model_args
+        self.disable_segmented_compute = disable_segmented_compute
+        self.batched_cfg = batched_cfg
+        self.linear_scale = linear_scale
+        self.attn_scale = attn_scale
+        self.tokenizer = tokenizer
+        self.sage_attn = sage_attn
+        self.conditioning_cache_size = conditioning_cache_size
+        self.flash_attn_mode = flash_attn_mode
+        self.conv_direct_mode = conv_direct_mode
+        self.disable_prefetch = disable_prefetch
+        self.eager_load = eager_load
+        self.vae_format = vae_format
         self.image_resize_method = image_resize_method
         self._stack = contextlib.ExitStack()
+
+        # The upstream C API dropped these knobs; flag them instead of silently
+        # changing what the caller asked for.
+        for name, value, default in (
+            ("vae_decode_only", vae_decode_only, False),
+            ("chroma_use_dit_mask", chroma_use_dit_mask, True),
+            ("chroma_use_t5_mask", chroma_use_t5_mask, False),
+            ("chroma_t5_mask_pad", chroma_t5_mask_pad, 1),
+            ("qwen_image_zero_cond_t", qwen_image_zero_cond_t, False),
+        ):
+            if value != default:
+                warnings.warn(
+                    f"`{name}` is no longer supported by the stable-diffusion.cpp C API and is ignored.",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
 
         # Default to half the number of CPUs
         if n_threads <= 0:
@@ -212,6 +288,7 @@ class StableDiffusion:
         self.sampler_rng_type = self._validate_and_set_input(self.sampler_rng_type, RNG_TYPE_MAP, "sampler_rng_type")
         self.lora_apply_mode = self._validate_and_set_input(self.lora_apply_mode, LORA_APPLY_MODE_MAP, "lora_apply_mode")
         self.prediction = self._validate_and_set_input(self.prediction, PREDICTION_MAP, "prediction")
+        self.vae_format = self._validate_and_set_input(self.vae_format, VAE_FORMAT_MAP, "vae_format")
 
         # -------------------------------------------
         # Embeddings
@@ -261,31 +338,42 @@ class StableDiffusion:
                     embedding_count=_embedding_count,
                     photo_maker_path=self.photo_maker_path,
                     tensor_type_rules=self.tensor_type_rules,
-                    vae_decode_only=self.vae_decode_only,
                     n_threads=self.n_threads,
                     wtype=self.wtype,
                     rng_type=self.rng_type,
                     sampler_rng_type=self.sampler_rng_type,
                     prediction=self.prediction,
                     lora_apply_mode=self.lora_apply_mode,
-                    offload_params_to_cpu=self.offload_params_to_cpu,
                     enable_mmap=self.enable_mmap,
-                    keep_clip_on_cpu=self.keep_clip_on_cpu,
-                    keep_control_net_on_cpu=self.keep_control_net_on_cpu,
-                    keep_vae_on_cpu=self.keep_vae_on_cpu,
                     flash_attn=self.flash_attn,
                     diffusion_flash_attn=self.diffusion_flash_attn,
                     tae_preview_only=self.tae_preview_only,
                     diffusion_conv_direct=self.diffusion_conv_direct,
                     vae_conv_direct=self.vae_conv_direct,
-                    circular_x=self.circular_x,
-                    circular_y=self.circular_y,
                     force_sdxl_vae_conv_scale=self.force_sdxl_vae_conv_scale,
-                    chroma_use_dit_mask=self.chroma_use_dit_mask,
-                    chroma_use_t5_mask=self.chroma_use_t5_mask,
-                    chroma_t5_mask_pad=self.chroma_t5_mask_pad,
-                    qwen_image_zero_cond_t=self.qwen_image_zero_cond_t,
                     max_vram=self.max_vram,
+                    backend=self.backend,
+                    params_backend=self.params_backend,
+                    offload_params_to_cpu=self.offload_params_to_cpu,
+                    keep_clip_on_cpu=self.keep_clip_on_cpu,
+                    keep_control_net_on_cpu=self.keep_control_net_on_cpu,
+                    keep_vae_on_cpu=self.keep_vae_on_cpu,
+                    split_mode=self.split_mode,
+                    auto_fit=self.auto_fit,
+                    rpc_servers=self.rpc_servers,
+                    model_args=self.model_args,
+                    disable_segmented_compute=self.disable_segmented_compute,
+                    batched_cfg=self.batched_cfg,
+                    linear_scale=self.linear_scale,
+                    attn_scale=self.attn_scale,
+                    tokenizer=self.tokenizer,
+                    sage_attn=self.sage_attn,
+                    conditioning_cache_size=self.conditioning_cache_size,
+                    flash_attn_mode=self.flash_attn_mode,
+                    conv_direct_mode=self.conv_direct_mode,
+                    disable_prefetch=self.disable_prefetch,
+                    eager_load=self.eager_load,
+                    vae_format=self.vae_format,
                     verbose=self.verbose,
                 )
             )
@@ -299,10 +387,15 @@ class StableDiffusion:
             contextlib.closing(
                 _UpscalerModel(
                     upscaler_path=upscaler_path,
-                    offload_params_to_cpu=self.offload_params_to_cpu,
                     direct=self.diffusion_conv_direct,  # Use diffusion_conv_direct
                     n_threads=self.n_threads,
                     tile_size=self.upscale_tile_size,
+                    backend=self.backend,
+                    params_backend=(
+                        _prepend_backend_assignment(self.params_backend, "*=cpu")
+                        if self.offload_params_to_cpu
+                        else self.params_backend
+                    ),
                     verbose=self.verbose,
                 )
             )
@@ -577,8 +670,8 @@ class StableDiffusion:
         # Vae Tiling
         # -------------------------------------------
 
-        tile_size_x, tile_size_y = self._parse_tile_size(vae_tile_size, as_float=False)
-        rel_size_x, rel_size_y = self._parse_tile_size(vae_relative_tile_size, as_float=True)
+        tile_size_w, tile_size_h = self._parse_tile_size(vae_tile_size, as_float=False)
+        rel_size_w, rel_size_h = self._parse_tile_size(vae_relative_tile_size, as_float=True)
 
         # -------------------------------------------
         # Sample Method/Scheduler
@@ -663,11 +756,11 @@ class StableDiffusion:
 
         _vae_tiling_params = sd_cpp.sd_tiling_params_t(
             enabled=vae_tiling,
-            tile_size_x=tile_size_x,
-            tile_size_y=tile_size_y,
+            tile_size_w=tile_size_w,
+            tile_size_h=tile_size_h,
             target_overlap=vae_tile_overlap,
-            rel_size_x=rel_size_x,
-            rel_size_y=rel_size_y,
+            rel_size_w=rel_size_w,
+            rel_size_h=rel_size_h,
         )
 
         _guidance_params = sd_cpp.sd_guidance_params_t(
@@ -697,11 +790,11 @@ class StableDiffusion:
 
         _hires_params = sd_cpp.sd_hires_params_t(
             enabled=hires,
-            path=hires_path.encode("utf-8"),
+            model_path=hires_path.encode("utf-8"),
             upscaler=hires_upscaler,
             scale=hires_scale,
-            width=hires_width,
-            height=hires_height,
+            target_width=hires_width,
+            target_height=hires_height,
             steps=hires_steps,
             denoising_strength=hires_denoising_strength,
             upscale_tile_size=hires_upscale_tile_size,
@@ -715,9 +808,8 @@ class StableDiffusion:
             clip_skip=clip_skip,
             init_image=self._format_init_image(init_image, width, height),
             ref_images=_ref_images_pointer,
-            auto_resize_ref_image=auto_resize_ref_image,
             ref_images_count=ref_images_count,
-            increase_ref_index=increase_ref_index,
+            ref_image_args=self._build_ref_image_args(auto_resize_ref_image, increase_ref_index),
             mask_image=self._format_mask_image(mask_image, width, height),
             width=width,
             height=height,
@@ -727,6 +819,8 @@ class StableDiffusion:
             batch_count=batch_count,
             control_image=self._format_control_image(control_image, canny, width, height),
             control_strength=control_strength,
+            circular_x=self.circular_x,
+            circular_y=self.circular_y,
             pm_params=_pm_params,
             vae_tiling_params=_vae_tiling_params,
             cache=_cache_params,
@@ -738,13 +832,21 @@ class StableDiffusion:
 
         with suppress_stdout_stderr(disable=self.verbose):
             # Generate images
-            _c_images = sd_cpp.generate_image(
+            _result = ctypes.POINTER(sd_cpp.sd_image_generation_result_t)()
+            _ok = sd_cpp.generate_image(
                 self.model,
                 ctypes.byref(_params),
+                ctypes.byref(_result),
             )
 
+        if not _ok or not _result:
+            raise RuntimeError("Image generation failed")
+
         # Convert C array to Python list of images
-        images = self._sd_image_t_p_to_images(_c_images, batch_count, upscale_factor)
+        try:
+            images = self._generation_result_to_images(_result, upscale_factor)
+        finally:
+            sd_cpp.free_sd_image_generation_result(_result)
 
         # -------------------------------------------
         # Attach Image Metadata
@@ -1023,8 +1125,8 @@ class StableDiffusion:
         # Vae Tiling
         # -------------------------------------------
 
-        tile_size_x, tile_size_y = self._parse_tile_size(vae_tile_size, as_float=False)
-        rel_size_x, rel_size_y = self._parse_tile_size(vae_relative_tile_size, as_float=True)
+        tile_size_w, tile_size_h = self._parse_tile_size(vae_tile_size, as_float=False)
+        rel_size_w, rel_size_h = self._parse_tile_size(vae_relative_tile_size, as_float=True)
 
         # -------------------------------------------
         # Sample Method/Scheduler
@@ -1133,11 +1235,11 @@ class StableDiffusion:
 
         _vae_tiling_params = sd_cpp.sd_tiling_params_t(
             enabled=vae_tiling,
-            tile_size_x=tile_size_x,
-            tile_size_y=tile_size_y,
+            tile_size_w=tile_size_w,
+            tile_size_h=tile_size_h,
             target_overlap=vae_tile_overlap,
-            rel_size_x=rel_size_x,
-            rel_size_y=rel_size_y,
+            rel_size_w=rel_size_w,
+            rel_size_h=rel_size_h,
         )
 
         _guidance_params = sd_cpp.sd_guidance_params_t(
@@ -1184,6 +1286,8 @@ class StableDiffusion:
             seed=seed,
             video_frames=video_frames,
             vace_strength=vace_strength,
+            circular_x=self.circular_x,
+            circular_y=self.circular_y,
             vae_tiling_params=_vae_tiling_params,
             cache=_cache_params,
         )
@@ -1191,17 +1295,23 @@ class StableDiffusion:
         # Log system info
         log_event(level=2, message=sd_cpp.sd_get_system_info().decode("utf-8"))
 
-        _num_results = ctypes.c_int()
         with suppress_stdout_stderr(disable=self.verbose):
             # Generate the video
-            _c_images = sd_cpp.generate_video(
+            _result = ctypes.POINTER(sd_cpp.sd_video_generation_result_t)()
+            _ok = sd_cpp.generate_video(
                 self.model,
                 ctypes.byref(_params),
-                ctypes.byref(_num_results),
+                ctypes.byref(_result),
             )
 
+        if not _ok or not _result:
+            raise RuntimeError("Video generation failed")
+
         # Convert C array to Python list of images
-        images = self._sd_image_t_p_to_images(_c_images, int(_num_results.value), upscale_factor)
+        try:
+            images = self._video_generation_result_to_images(_result, upscale_factor)
+        finally:
+            sd_cpp.free_sd_video_generation_result(_result)
 
         # -------------------------------------------
         # Attach Image Metadata
@@ -1345,14 +1455,26 @@ class StableDiffusion:
 
             with suppress_stdout_stderr(disable=self.verbose):
                 # Upscale the image
-                image = sd_cpp.upscale(
+                _result = ctypes.POINTER(sd_cpp.sd_image_generation_result_t)()
+                _ok = sd_cpp.upscale(
                     self.upscaler,
                     image_bytes,
                     upscale_factor,
+                    ctypes.byref(_result),
                 )
 
+            if not _ok or not _result:
+                raise RuntimeError("Upscaling failed")
+
+            # The result owns the upscaled pixels, so copy them out before freeing it
+            try:
+                upscaled = (sd_cpp.sd_image_t * 1)()
+                upscaled[0] = _result.contents.items[0].image
+                image = self._dereference_sd_image_t_p(upscaled[0])
+            finally:
+                sd_cpp.free_sd_image_generation_result(_result)
+
             # Load the image from the C sd_image_t and convert it to a PIL Image
-            image = self._dereference_sd_image_t_p(image)
             image = self._bytes_to_image(image["data"], image["width"], image["height"])
             upscaled_images.append(image)
 
@@ -1512,6 +1634,9 @@ class StableDiffusion:
         if sigmas.endswith("]"):
             sigmas = sigmas[:-1]
 
+        # Named presets, mirroring the upstream CLI's `--sigmas` values.
+        sigmas = SIGMAS_PRESETS.get(sigmas.strip().lower(), sigmas)
+
         custom_sigmas: list[float] = []
 
         for item in sigmas.split(","):
@@ -1532,6 +1657,25 @@ class StableDiffusion:
     # -------------------------------------------
     # Parse Tile Size
     # -------------------------------------------
+
+    @staticmethod
+    def _build_ref_image_args(
+        auto_resize_ref_image: bool,
+        increase_ref_index: bool,
+        extra: Optional[str] = None,
+    ) -> bytes:
+        """Map the legacy reference-image flags onto the C API's `ref_image_args` spec.
+
+        Upstream replaced the two booleans with a semicolon separated `key=value`
+        spec; `resize_before_vae` and `ref_index_mode` are their equivalents.
+        """
+        args = [
+            f"resize_before_vae={'true' if auto_resize_ref_image else 'false'}",
+            f"ref_index_mode={'increase' if increase_ref_index else 'fixed'}",
+        ]
+        if extra:
+            args.append(extra)
+        return ";".join(args).encode("utf-8")
 
     def _parse_tile_size(self, value: Optional[Union[str, float, int]], as_float: bool = False) -> tuple:
         if not value:
@@ -1841,26 +1985,80 @@ class StableDiffusion:
     # Image Slice
     # -------------------------------------------
 
+    def _upscale_image(
+        self, c_image: sd_cpp.sd_image_t, upscale_factor: int
+    ) -> Tuple[sd_cpp.sd_image_t, ctypes.POINTER(sd_cpp.sd_image_generation_result_t)]:
+        """Upscale a single C image.
+
+        Returns the upscaled image together with the result that owns its pixels;
+        the caller must free the result once the image has been copied out.
+        """
+        result = ctypes.POINTER(sd_cpp.sd_image_generation_result_t)()
+        ok = sd_cpp.upscale(self.upscaler, c_image, upscale_factor, ctypes.byref(result))
+        if not ok or not result:
+            raise RuntimeError("Upscaling failed")
+
+        upscaled = (sd_cpp.sd_image_t * 1)()
+        upscaled[0] = result.contents.items[0].image
+        return upscaled[0], result
+
+    # -------------------------------------------
+    # Generation result to Images
+    # -------------------------------------------
+
+    def _generation_result_to_images(
+        self, result: ctypes.POINTER(sd_cpp.sd_image_generation_result_t), upscale_factor: int
+    ) -> List[Image.Image]:
+        """Convert an `sd_image_generation_result_t` into a list of PIL images."""
+        count = result.contents.count
+        items = result.contents.items
+
+        images_array = (sd_cpp.sd_image_t * count)()
+        for i in range(count):
+            images_array[i] = items[i].image
+
+        return self._sd_image_t_p_to_images(
+            ctypes.cast(images_array, ctypes.POINTER(sd_cpp.sd_image_t)), count, upscale_factor
+        )
+
+    def _video_generation_result_to_images(
+        self, result: ctypes.POINTER(sd_cpp.sd_video_generation_result_t), upscale_factor: int
+    ) -> List[Image.Image]:
+        """Convert an `sd_video_generation_result_t` into a list of PIL images."""
+        count = result.contents.frame_count
+        frames = result.contents.frames
+
+        images_array = (sd_cpp.sd_image_t * count)()
+        for i in range(count):
+            images_array[i] = frames[i]
+
+        return self._sd_image_t_p_to_images(
+            ctypes.cast(images_array, ctypes.POINTER(sd_cpp.sd_image_t)), count, upscale_factor
+        )
+
     def _image_slice(self, c_images: sd_cpp.sd_image_t, count: int, upscale_factor: int) -> List[Dict]:
         """Slice a C array of images."""
 
         image_array = ctypes.cast(c_images, ctypes.POINTER(sd_cpp.sd_image_t * count)).contents
 
         images = []
+        # An upscaled result owns its pixels, so it has to stay alive until the
+        # image has been copied out of it.
+        upscaled_results = []
 
         for i in range(count):
             c_image = image_array[i]
 
             # Upscale the image
             if upscale_factor > 1:
-                c_image = sd_cpp.upscale(
-                    self.upscaler,
-                    c_image,
-                    upscale_factor,
-                )
+                c_image, upscaled_result = self._upscale_image(c_image, upscale_factor)
+                upscaled_results.append(upscaled_result)
 
             image = self._dereference_sd_image_t_p(c_image)
             images.append(image)
+
+        for upscaled_result in upscaled_results:
+            sd_cpp.free_sd_image_generation_result(upscaled_result)
 
         # Return the list of images
         return images
@@ -1949,6 +2147,12 @@ SAMPLE_METHOD_MAP = {
     "res_multistep": SampleMethod.RES_MULTISTEP_SAMPLE_METHOD,
     "res_2s": SampleMethod.RES_2S_SAMPLE_METHOD,
     "er_sde": SampleMethod.ER_SDE_SAMPLE_METHOD,
+    "euler_cfg_pp": SampleMethod.EULER_CFG_PP_SAMPLE_METHOD,
+    "euler_a_cfg_pp": SampleMethod.EULER_A_CFG_PP_SAMPLE_METHOD,
+    "euler_ge": SampleMethod.EULER_GE_SAMPLE_METHOD,
+    "dpm++2m_sde": SampleMethod.DPMPP2M_SDE_SAMPLE_METHOD,
+    "dpm++2m_sde_bt": SampleMethod.DPMPP2M_SDE_BT_SAMPLE_METHOD,
+    "lms": SampleMethod.LMS_SAMPLE_METHOD,
     "sample_method_count": SampleMethod.SAMPLE_METHOD_COUNT,
 }
 
@@ -1965,6 +2169,12 @@ SCHEDULER_MAP = {
     "kl_optimal": Scheduler.KL_OPTIMAL_SCHEDULER,
     "lcm": Scheduler.LCM_SCHEDULER,
     "bong_tangent": Scheduler.BONG_TANGENT_SCHEDULER,
+    "ltx2": Scheduler.LTX2_SCHEDULER,
+    "logit_normal": Scheduler.LOGIT_NORMAL_SCHEDULER,
+    "flux2": Scheduler.FLUX2_SCHEDULER,
+    "flux": Scheduler.FLUX_SCHEDULER,
+    "beta": Scheduler.BETA_SCHEDULER,
+    "llada_image": Scheduler.LLADA_IMAGE_SCHEDULER,
     "scheduler_count": Scheduler.SCHEDULER_COUNT,
 }
 
@@ -1974,8 +2184,31 @@ PREDICTION_MAP = {
     "edm_v": Prediction.EDM_V_PRED,
     "flow": Prediction.FLOW_PRED,
     "flux_flow": Prediction.FLUX_FLOW_PRED,
-    "flux2_flow": Prediction.FLUX2_FLOW_PRED,
+    "sefi_flow": Prediction.SEFI_FLOW_PRED,
+    "minit2i_flow": Prediction.MINIT2I_FLOW_PRED,
+    "sensenova_u1_flow": Prediction.SENSENOVA_U1_FLOW_PRED,
+    "flux3_flow": Prediction.FLUX3_FLOW_PRED,
+    "h3_av_flow": Prediction.H3_AV_FLOW_PRED,
+    "ming_image_flow": Prediction.MING_IMAGE_FLOW_PRED,
     "default": Prediction.PREDICTION_COUNT,  # Default
+}
+
+VAE_FORMAT_MAP = {
+    "auto": SDVaeFormat.SD_VAE_FORMAT_AUTO,  # Default
+    "flux": SDVaeFormat.SD_VAE_FORMAT_FLUX,
+    "sd3": SDVaeFormat.SD_VAE_FORMAT_SD3,
+    "flux2": SDVaeFormat.SD_VAE_FORMAT_FLUX2,
+    "wan": SDVaeFormat.SD_VAE_FORMAT_WAN,
+}
+
+# Named sigma presets, mirroring the upstream CLI's `--sigmas` values.
+SIGMAS_PRESETS = {
+    "qwen-image-2.1-turbo": "1.0,0.978453,0.95418,0.926626,0.89508,0.845148,0.704534,0.414568,0.0",
+    "p-h3-image": "1.0,0.984753,0.967905,0.951688,0.925372,0.881923,0.810083,0.528718,0.0",
+    "minimax-h3-image": "1.0,0.9675236940383911,0.8875485062599182,0.75,0.5327739119529724,0.23200887441635132,0.0",
+    "hyperflow-h3-flash-4": "1.0,0.962575853,0.755781889,0.312497854,0.0",
+    "hyperflow-h3-flash-6": "1.0,0.982655942,0.914642572,0.674755692,0.385223746,0.159055337,0.0",
+    "hyperflow-h3-flash-8": "1.0,0.993909776,0.9842875,0.966063678,0.923076928,0.834942341,0.696852028,0.468753338,0.0",
 }
 
 GGML_TYPE_MAP = {
@@ -2019,6 +2252,10 @@ GGML_TYPE_MAP = {
     # "iq4_nl_8_8": GGMLType.SD_TYPE_IQ4_NL_8_8,
     "mxfp4": GGMLType.SD_TYPE_MXFP4,
     "NVFP4": GGMLType.SD_TYPE_NVFP4,
+    "q1_0": GGMLType.SD_TYPE_Q1_0,
+    "q2_0": GGMLType.SD_TYPE_Q2_0,
+    "f8_e4m3": GGMLType.SD_TYPE_F8_E4M3,
+    "f8_e5m2": GGMLType.SD_TYPE_F8_E5M2,
     "default": GGMLType.SD_TYPE_COUNT,  # Default
 }
 

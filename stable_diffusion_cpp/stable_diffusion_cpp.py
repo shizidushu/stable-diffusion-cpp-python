@@ -170,8 +170,6 @@ class RNGType(IntEnum):
     CUDA_RNG = 1
     CPU_RNG = 2
     RNG_TYPE_COUNT = 3
-
-
 # enum sample_method_t {
 #     EULER_SAMPLE_METHOD,
 #     EULER_A_SAMPLE_METHOD,
@@ -206,9 +204,13 @@ class SampleMethod(IntEnum):
     RES_MULTISTEP_SAMPLE_METHOD = 12
     RES_2S_SAMPLE_METHOD = 13
     ER_SDE_SAMPLE_METHOD = 14
-    SAMPLE_METHOD_COUNT = 15
-
-
+    EULER_CFG_PP_SAMPLE_METHOD = 15
+    EULER_A_CFG_PP_SAMPLE_METHOD = 16
+    EULER_GE_SAMPLE_METHOD = 17
+    DPMPP2M_SDE_SAMPLE_METHOD = 18
+    DPMPP2M_SDE_BT_SAMPLE_METHOD = 19
+    LMS_SAMPLE_METHOD = 20
+    SAMPLE_METHOD_COUNT = 21
 # enum scheduler_t {
 #     DISCRETE_SCHEDULER,
 #     KARRAS_SCHEDULER,
@@ -235,9 +237,13 @@ class Scheduler(IntEnum):
     KL_OPTIMAL_SCHEDULER = 8
     LCM_SCHEDULER = 9
     BONG_TANGENT_SCHEDULER = 10
-    SCHEDULER_COUNT = 11
-
-
+    LTX2_SCHEDULER = 11
+    LOGIT_NORMAL_SCHEDULER = 12
+    FLUX2_SCHEDULER = 13
+    FLUX_SCHEDULER = 14
+    BETA_SCHEDULER = 15
+    LLADA_IMAGE_SCHEDULER = 16
+    SCHEDULER_COUNT = 17
 # enum prediction_t {
 #     EPS_PRED,
 #     V_PRED,
@@ -253,10 +259,13 @@ class Prediction(IntEnum):
     EDM_V_PRED = 2
     FLOW_PRED = 3
     FLUX_FLOW_PRED = 4
-    FLUX2_FLOW_PRED = 5
-    PREDICTION_COUNT = 6
-
-
+    SEFI_FLOW_PRED = 5
+    MINIT2I_FLOW_PRED = 6
+    SENSENOVA_U1_FLOW_PRED = 7
+    FLUX3_FLOW_PRED = 8
+    H3_AV_FLOW_PRED = 9
+    MING_IMAGE_FLOW_PRED = 10
+    PREDICTION_COUNT = 11
 # // same as enum ggml_type
 # enum sd_type_t {
 #     SD_TYPE_F32  = 0,
@@ -307,13 +316,10 @@ class GGMLType(IntEnum):
     SD_TYPE_F16 = 1
     SD_TYPE_Q4_0 = 2
     SD_TYPE_Q4_1 = 3
-    # SD_TYPE_Q4_2 = 4 support has been removed
-    # SD_TYPE_Q4_3 = 5 support has been removed
     SD_TYPE_Q5_0 = 6
     SD_TYPE_Q5_1 = 7
     SD_TYPE_Q8_0 = 8
     SD_TYPE_Q8_1 = 9
-    # // k-quantizations
     SD_TYPE_Q2_K = 10
     SD_TYPE_Q3_K = 11
     SD_TYPE_Q4_K = 12
@@ -335,19 +341,15 @@ class GGMLType(IntEnum):
     SD_TYPE_F64 = 28
     SD_TYPE_IQ1_M = 29
     SD_TYPE_BF16 = 30
-    # SD_TYPE_Q4_0_4_4 = 31 # support has been removed from gguf files
-    # SD_TYPE_Q4_0_4_8 = 32
-    # SD_TYPE_Q4_0_8_8 = 33
     SD_TYPE_TQ1_0 = 34
     SD_TYPE_TQ2_0 = 35
-    # SD_TYPE_IQ4_NL_4_4 = 36,
-    # SD_TYPE_IQ4_NL_4_8 = 37,
-    # SD_TYPE_IQ4_NL_8_8 = 38,
-    SD_TYPE_MXFP4 = 39  # MXFP4 (1 block)
-    SD_TYPE_NVFP4 = 40  # NVFP4 (4 blocks, E4M3 scale)
-    SD_TYPE_COUNT = 41
-
-
+    SD_TYPE_MXFP4 = 39
+    SD_TYPE_NVFP4 = 40
+    SD_TYPE_Q1_0 = 41
+    SD_TYPE_Q2_0 = 42
+    SD_TYPE_F8_E4M3 = 43
+    SD_TYPE_F8_E5M2 = 44
+    SD_TYPE_COUNT = 45
 # enum preview_t {
 #     PREVIEW_NONE,
 #     PREVIEW_PROJ,
@@ -361,8 +363,6 @@ class Preview(IntEnum):
     PREVIEW_TAE = 2
     PREVIEW_VAE = 3
     PREVIEW_COUNT = 4
-
-
 # enum lora_apply_mode_t {
 #     LORA_APPLY_AUTO,
 #     LORA_APPLY_IMMEDIATELY,
@@ -374,8 +374,6 @@ class LoraApplyMode(IntEnum):
     LORA_APPLY_IMMEDIATELY = 1
     LORA_APPLY_AT_RUNTIME = 2
     LORA_APPLY_MODE_COUNT = 3
-
-
 # enum sd_cache_mode_t {
 #     SD_CACHE_DISABLED = 0,
 #     SD_CACHE_EASYCACHE,
@@ -393,8 +391,6 @@ class SDCacheMode(IntEnum):
     SD_CACHE_TAYLORSEER = 4
     SD_CACHE_CACHE_DIT = 5
     SD_CACHE_SPECTRUM = 6
-
-
 # enum sd_hires_upscaler_t {
 #     SD_HIRES_UPSCALER_NONE,
 #     SD_HIRES_UPSCALER_LATENT,
@@ -420,8 +416,30 @@ class SDHiresUpscaler(IntEnum):
     SD_HIRES_UPSCALER_NEAREST = 8
     SD_HIRES_UPSCALER_MODEL = 9
     SD_HIRES_UPSCALER_COUNT = 10
-
-
+class SDVaeFormat(IntEnum):
+    SD_VAE_FORMAT_AUTO = -1
+    SD_VAE_FORMAT_FLUX = 0
+    SD_VAE_FORMAT_SD3 = 1
+    SD_VAE_FORMAT_FLUX2 = 2
+    SD_VAE_FORMAT_WAN = 3
+    SD_VAE_FORMAT_COUNT = 4
+class SDControlType(IntEnum):
+    SD_CONTROL_TYPE_NONE = 0
+    SD_CONTROL_TYPE_OPENPOSE = 1
+    SD_CONTROL_TYPE_DEPTH = 2
+    SD_CONTROL_TYPE_SCRIBBLE = 3
+    SD_CONTROL_TYPE_CANNY = 4
+    SD_CONTROL_TYPE_NORMAL = 5
+    SD_CONTROL_TYPE_SEGMENT = 6
+    SD_CONTROL_TYPE_TILE = 7
+    SD_CONTROL_TYPE_REPAINT = 8
+    SD_CONTROL_TYPE_COUNT = 9
+class SDLogLevel(IntEnum):
+    SD_LOG_DEBUG = 0
+    SD_LOG_VERBOSE = 1
+    SD_LOG_INFO = 2
+    SD_LOG_WARN = 3
+    SD_LOG_ERROR = 4
 # ===========================================
 # Inference
 # ===========================================
@@ -438,8 +456,6 @@ class sd_embedding_t(ctypes.Structure):
         ("name", ctypes.c_char_p),
         ("path", ctypes.c_char_p),
     ]
-
-
 # -------------------------------------------
 # sd_ctx_params_t
 # -------------------------------------------
@@ -457,42 +473,53 @@ class sd_ctx_params_t(ctypes.Structure):
         ("llm_vision_path", ctypes.c_char_p),
         ("diffusion_model_path", ctypes.c_char_p),
         ("high_noise_diffusion_model_path", ctypes.c_char_p),
+        ("uncond_diffusion_model_path", ctypes.c_char_p),
+        ("embeddings_connectors_path", ctypes.c_char_p),
         ("vae_path", ctypes.c_char_p),
+        ("audio_vae_path", ctypes.c_char_p),
+        ("audio_encoder_path", ctypes.c_char_p),
         ("taesd_path", ctypes.c_char_p),
         ("control_net_path", ctypes.c_char_p),
+        ("ip_adapter_path", ctypes.c_char_p),
+        ("motion_module_path", ctypes.c_char_p),
         ("embeddings", ctypes.POINTER(sd_embedding_t)),
         ("embedding_count", ctypes.c_uint32),
         ("photo_maker_path", ctypes.c_char_p),
+        ("pulid_weights_path", ctypes.c_char_p),
         ("tensor_type_rules", ctypes.c_char_p),
-        ("vae_decode_only", ctypes.c_bool),
-        ("free_params_immediately", ctypes.c_bool),
         ("n_threads", ctypes.c_int),
         ("wtype", ctypes.c_int),  # GGMLType
         ("rng_type", ctypes.c_int),  # RNGType
         ("sampler_rng_type", ctypes.c_int),  # RNGType
         ("prediction", ctypes.c_int),  # Prediction
         ("lora_apply_mode", ctypes.c_int),  # LoraApplyMode
-        ("offload_params_to_cpu", ctypes.c_bool),
         ("enable_mmap", ctypes.c_bool),
-        ("keep_clip_on_cpu", ctypes.c_bool),
-        ("keep_control_net_on_cpu", ctypes.c_bool),
-        ("keep_vae_on_cpu", ctypes.c_bool),
         ("flash_attn", ctypes.c_bool),
         ("diffusion_flash_attn", ctypes.c_bool),
         ("tae_preview_only", ctypes.c_bool),
         ("diffusion_conv_direct", ctypes.c_bool),
         ("vae_conv_direct", ctypes.c_bool),
-        ("circular_x", ctypes.c_bool),
-        ("circular_y", ctypes.c_bool),
         ("force_sdxl_vae_conv_scale", ctypes.c_bool),
-        ("chroma_use_dit_mask", ctypes.c_bool),
-        ("chroma_use_t5_mask", ctypes.c_bool),
-        ("chroma_t5_mask_pad", ctypes.c_int),
-        ("qwen_image_zero_cond_t", ctypes.c_bool),
-        ("max_vram", ctypes.c_float),
+        ("vae_format", ctypes.c_int),  # SDVaeFormat
+        ("max_vram", ctypes.c_char_p),
+        ("disable_prefetch", ctypes.c_bool),
+        ("eager_load", ctypes.c_bool),
+        ("backend", ctypes.c_char_p),
+        ("params_backend", ctypes.c_char_p),
+        ("split_mode", ctypes.c_char_p),
+        ("auto_fit", ctypes.c_bool),
+        ("rpc_servers", ctypes.c_char_p),
+        ("model_args", ctypes.c_char_p),
+        ("disable_segmented_compute", ctypes.c_bool),
+        ("batched_cfg", ctypes.c_bool),
+        ("linear_scale", ctypes.c_float),
+        ("attn_scale", ctypes.c_float),
+        ("tokenizer", ctypes.c_char_p),
+        ("sage_attn", ctypes.c_bool),
+        ("conditioning_cache_size", ctypes.c_int),
+        ("flash_attn_mode", ctypes.c_char_p),
+        ("conv_direct_mode", ctypes.c_char_p),
     ]
-
-
 # -------------------------------------------
 # sd_ctx_t
 # -------------------------------------------
@@ -559,6 +586,37 @@ class sd_image_t(ctypes.Structure):
         ("channel", ctypes.c_uint32),
         ("data", ctypes.POINTER(ctypes.c_uint8)),
     ]
+class sd_audio_t(ctypes.Structure):
+    _fields_ = [
+        ("sample_rate", ctypes.c_uint32),
+        ("channels", ctypes.c_uint32),
+        ("sample_count", ctypes.c_uint64),
+        ("data", ctypes.POINTER(ctypes.c_float)),
+    ]
+
+
+class sd_image_result_t(ctypes.Structure):
+    _fields_ = [
+        ("image", sd_image_t),
+        ("generation_info", ctypes.c_char_p),
+    ]
+
+
+class sd_image_generation_result_t(ctypes.Structure):
+    _fields_ = [
+        ("items", ctypes.POINTER(sd_image_result_t)),
+        ("count", ctypes.c_int),
+    ]
+
+
+class sd_video_generation_result_t(ctypes.Structure):
+    _fields_ = [
+        ("frames", ctypes.POINTER(sd_image_t)),
+        ("frame_count", ctypes.c_int),
+        ("audio", ctypes.POINTER(sd_audio_t)),
+        ("fps", ctypes.c_int),
+        ("generation_info", ctypes.c_char_p),
+    ]
 
 
 # -------------------------------------------
@@ -573,9 +631,7 @@ class sd_pm_params_t(ctypes.Structure):
         ("id_images_count", ctypes.c_int),
         ("id_embed_path", ctypes.c_char_p),
         ("style_strength", ctypes.c_float),
-    ]  # photo maker
-
-
+    ]
 # -------------------------------------------
 # sd_tiling_params_t
 # -------------------------------------------
@@ -585,14 +641,14 @@ class sd_pm_params_t(ctypes.Structure):
 class sd_tiling_params_t(ctypes.Structure):
     _fields_ = [
         ("enabled", ctypes.c_bool),
-        ("tile_size_x", ctypes.c_int),
-        ("tile_size_y", ctypes.c_int),
+        ("temporal_tiling", ctypes.c_bool),
+        ("tile_size_w", ctypes.c_int),
+        ("tile_size_h", ctypes.c_int),
         ("target_overlap", ctypes.c_float),
-        ("rel_size_x", ctypes.c_float),
-        ("rel_size_y", ctypes.c_float),
+        ("rel_size_w", ctypes.c_float),
+        ("rel_size_h", ctypes.c_float),
+        ("extra_tiling_args", ctypes.c_char_p),
     ]
-
-
 # -------------------------------------------
 # sd_slg_params_t
 # -------------------------------------------
@@ -607,8 +663,6 @@ class sd_slg_params_t(ctypes.Structure):
         ("layer_end", ctypes.c_float),
         ("scale", ctypes.c_float),
     ]
-
-
 # -------------------------------------------
 # sd_guidance_params_t
 # -------------------------------------------
@@ -622,8 +676,6 @@ class sd_guidance_params_t(ctypes.Structure):
         ("distilled_guidance", ctypes.c_float),
         ("slg", sd_slg_params_t),
     ]
-
-
 # -------------------------------------------
 # sd_sample_params_t
 # -------------------------------------------
@@ -641,9 +693,9 @@ class sd_sample_params_t(ctypes.Structure):
         ("custom_sigmas", ctypes.POINTER(ctypes.c_float)),
         ("custom_sigmas_count", ctypes.c_int),
         ("flow_shift", ctypes.c_float),
+        ("extra_sample_args", ctypes.c_char_p),
+        ("audio_flow_shift", ctypes.c_float),
     ]
-
-
 # -------------------------------------------
 # sd_cache_params_t
 # -------------------------------------------
@@ -677,8 +729,6 @@ class sd_cache_params_t(ctypes.Structure):
         ("spectrum_warmup_steps", ctypes.c_int),
         ("spectrum_stop_percent", ctypes.c_float),
     ]
-
-
 # -------------------------------------------
 # sd_lora_t
 # -------------------------------------------
@@ -691,8 +741,6 @@ class sd_lora_t(ctypes.Structure):
         ("multiplier", ctypes.c_float),
         ("path", ctypes.c_char_p),
     ]
-
-
 # -------------------------------------------
 # sd_hires_params_t
 # -------------------------------------------
@@ -710,15 +758,24 @@ class sd_hires_params_t(ctypes.Structure):
         ("steps", ctypes.c_int),
         ("denoising_strength", ctypes.c_float),
         ("upscale_tile_size", ctypes.c_int),
+        ("custom_sigmas", ctypes.POINTER(ctypes.c_float)),
+        ("custom_sigmas_count", ctypes.c_int),
     ]
-
-
 # -------------------------------------------
 # sd_img_gen_params_t
 # -------------------------------------------
 
 
 # typedef struct { const sd_lora_t* loras; uint32_t lora_count; const char* prompt; const char* negative_prompt; int clip_skip; sd_image_t init_image; sd_image_t* ref_images; int ref_images_count; bool auto_resize_ref_image; bool increase_ref_index; sd_image_t mask_image; int width; int height; sd_sample_params_t sample_params; float strength; int64_t seed; int batch_count; sd_image_t control_image; float control_strength; sd_pm_params_t pm_params; sd_tiling_params_t vae_tiling_params; sd_cache_params_t cache; sd_hires_params_t hires; } sd_img_gen_params_t;
+class sd_image_preprocess_params_t(ctypes.Structure):
+    _fields_ = [
+        ("rules", ctypes.c_char_p),
+    ]
+class sd_pulid_params_t(ctypes.Structure):
+    _fields_ = [
+        ("id_embedding_path", ctypes.c_char_p),
+        ("id_weight", ctypes.c_float),
+    ]
 class sd_img_gen_params_t(ctypes.Structure):
     _fields_ = [
         ("loras", ctypes.POINTER(sd_lora_t)),
@@ -729,8 +786,7 @@ class sd_img_gen_params_t(ctypes.Structure):
         ("init_image", sd_image_t),
         ("ref_images", ctypes.POINTER(sd_image_t)),
         ("ref_images_count", ctypes.c_int),
-        ("auto_resize_ref_image", ctypes.c_bool),
-        ("increase_ref_index", ctypes.c_bool),
+        ("ref_image_args", ctypes.c_char_p),
         ("mask_image", sd_image_t),
         ("width", ctypes.c_int),
         ("height", ctypes.c_int),
@@ -740,32 +796,78 @@ class sd_img_gen_params_t(ctypes.Structure):
         ("batch_count", ctypes.c_int),
         ("control_image", sd_image_t),
         ("control_strength", ctypes.c_float),
+        ("ip_adapter_image", sd_image_t),
+        ("ip_adapter_strength", ctypes.c_float),
         ("pm_params", sd_pm_params_t),
+        ("pulid_params", sd_pulid_params_t),
         ("vae_tiling_params", sd_tiling_params_t),
         ("cache", sd_cache_params_t),
         ("hires", sd_hires_params_t),
+        ("qwen_image_layers", ctypes.c_int),
+        ("circular_x", ctypes.c_bool),
+        ("circular_y", ctypes.c_bool),
+        ("image_preprocess", sd_image_preprocess_params_t),
+        ("control_type", ctypes.c_int),  # SDControlType
     ]
-
-
 # -------------------------------------------
 # generate_image
 # -------------------------------------------
 
 
-# SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* sd_img_gen_params);
+# SD_API bool generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* sd_img_gen_params, sd_image_generation_result_t** result_out);
 @ctypes_function(
     "generate_image",
     [
         sd_ctx_t_p_ctypes,  # sd_ctx
         ctypes.POINTER(sd_img_gen_params_t),  # sd_img_gen_params
+        ctypes.POINTER(ctypes.POINTER(sd_image_generation_result_t)),  # result_out
     ],
-    ctypes.POINTER(sd_image_t),
+    ctypes.c_bool,
 )
 def generate_image(
     sd_ctx: sd_ctx_t_p,
     sd_img_gen_params: sd_img_gen_params_t,
+    result_out: ctypes.POINTER(ctypes.POINTER(sd_image_generation_result_t)),
     /,
-) -> CtypesArray[sd_image_t]: ...
+) -> bool: ...
+
+
+# -------------------------------------------
+# free_sd_image_generation_result
+# -------------------------------------------
+
+
+# SD_API void free_sd_image_generation_result(sd_image_generation_result_t* result);
+@ctypes_function(
+    "free_sd_image_generation_result",
+    [
+        ctypes.POINTER(sd_image_generation_result_t),  # result
+    ],
+    None,
+)
+def free_sd_image_generation_result(
+    result: ctypes.POINTER(sd_image_generation_result_t),
+    /,
+) -> None: ...
+
+
+# -------------------------------------------
+# free_sd_video_generation_result
+# -------------------------------------------
+
+
+# SD_API void free_sd_video_generation_result(sd_video_generation_result_t* result);
+@ctypes_function(
+    "free_sd_video_generation_result",
+    [
+        ctypes.POINTER(sd_video_generation_result_t),  # result
+    ],
+    None,
+)
+def free_sd_video_generation_result(
+    result: ctypes.POINTER(sd_video_generation_result_t),
+    /,
+) -> None: ...
 
 
 # -------------------------------------------
@@ -774,6 +876,13 @@ def generate_image(
 
 
 # typedef struct { const sd_lora_t* loras; uint32_t lora_count; const char* prompt; const char* negative_prompt; int clip_skip; sd_image_t init_image; sd_image_t end_image; sd_image_t* control_frames; int control_frames_size; int width; int height; sd_sample_params_t sample_params; sd_sample_params_t high_noise_sample_params; float moe_boundary; float strength; int64_t seed; int video_frames; float vace_strength; sd_tiling_params_t vae_tiling_params; sd_cache_params_t cache; } sd_vid_gen_params_t;
+class sd_ref_video_t(ctypes.Structure):
+    _fields_ = [
+        ("frames", ctypes.POINTER(sd_image_t)),
+        ("frame_count", ctypes.c_int),
+        ("fps", ctypes.c_int),
+        ("audio", sd_audio_t),
+    ]
 class sd_vid_gen_params_t(ctypes.Structure):
     _fields_ = [
         ("loras", ctypes.POINTER(sd_lora_t)),
@@ -783,6 +892,12 @@ class sd_vid_gen_params_t(ctypes.Structure):
         ("clip_skip", ctypes.c_int),
         ("init_image", sd_image_t),
         ("end_image", sd_image_t),
+        ("ref_images", ctypes.POINTER(sd_image_t)),
+        ("ref_images_count", ctypes.c_int),
+        ("ref_videos", ctypes.POINTER(sd_ref_video_t)),
+        ("ref_videos_count", ctypes.c_int),
+        ("ref_audios", ctypes.POINTER(sd_audio_t)),
+        ("ref_audios_count", ctypes.c_int),
         ("control_frames", ctypes.POINTER(sd_image_t)),
         ("control_frames_size", ctypes.c_int),
         ("width", ctypes.c_int),
@@ -793,12 +908,16 @@ class sd_vid_gen_params_t(ctypes.Structure):
         ("strength", ctypes.c_float),
         ("seed", ctypes.c_int64),
         ("video_frames", ctypes.c_int),
+        ("fps", ctypes.c_int),
         ("vace_strength", ctypes.c_float),
         ("vae_tiling_params", sd_tiling_params_t),
         ("cache", sd_cache_params_t),
+        ("hires", sd_hires_params_t),
+        ("circular_x", ctypes.c_bool),
+        ("circular_y", ctypes.c_bool),
+        ("image_preprocess", sd_image_preprocess_params_t),
+        ("ref_image_args", ctypes.c_char_p),
     ]
-
-
 # -------------------------------------------
 # generate_video
 # -------------------------------------------
@@ -807,22 +926,22 @@ class sd_vid_gen_params_t(ctypes.Structure):
 num_frames_out_p = NewType("num_frames_out_p", int)
 
 
-# SD_API sd_image_t* generate_video(sd_ctx_t* sd_ctx, const sd_vid_gen_params_t* sd_vid_gen_params, int* num_frames_out);
+# SD_API bool generate_video(sd_ctx_t* sd_ctx, const sd_vid_gen_params_t* sd_img_gen_params, sd_video_generation_result_t** result_out);
 @ctypes_function(
     "generate_video",
     [
         sd_ctx_t_p_ctypes,  # sd_ctx
         ctypes.POINTER(sd_vid_gen_params_t),  # sd_vid_gen_params
-        ctypes.POINTER(ctypes.c_int),  # num_frames_out
+        ctypes.POINTER(ctypes.POINTER(sd_video_generation_result_t)),  # result_out
     ],
-    ctypes.POINTER(sd_image_t),
+    ctypes.c_bool,
 )
 def generate_video(
     sd_ctx: sd_ctx_t_p,
     sd_vid_gen_params: sd_vid_gen_params_t,
-    num_frames_out: num_frames_out_p,
+    result_out: ctypes.POINTER(ctypes.POINTER(sd_video_generation_result_t)),
     /,
-) -> CtypesArray[sd_image_t]: ...
+) -> bool: ...
 
 
 # -------------------------------------------
@@ -885,24 +1004,26 @@ upscaler_ctx_t_p_ctypes = ctypes.POINTER(upscaler_ctx_t)
 # -------------------------------------------
 
 
-# SD_API upscaler_ctx_t* new_upscaler_ctx(const char* esrgan_path, bool offload_params_to_cpu, bool direct, int n_threads, int tile_size);
+# SD_API upscaler_ctx_t* new_upscaler_ctx(const char* esrgan_path, bool direct, int n_threads, int tile_size, const char* backend, const char* params_backend);
 @ctypes_function(
     "new_upscaler_ctx",
     [
         ctypes.c_char_p,  # esrgan_path
-        ctypes.c_bool,  # offload_params_to_cpu
         ctypes.c_bool,  # direct
         ctypes.c_int,  # n_threads
         ctypes.c_int,  # tile_size
+        ctypes.c_char_p,  # backend
+        ctypes.c_char_p,  # params_backend
     ],
     upscaler_ctx_t_p_ctypes,
 )
 def new_upscaler_ctx(
     esrgan_path: bytes,
-    offload_params_to_cpu: bool,
     direct: bool,
     n_threads: int,
     tile_size: int,
+    backend: bytes,
+    params_backend: bytes,
     /,
 ) -> upscaler_ctx_t_p: ...
 
@@ -931,22 +1052,24 @@ def free_upscaler_ctx(
 # -------------------------------------------
 
 
-# SD_API sd_image_t upscale(upscaler_ctx_t* upscaler_ctx, sd_image_t input_image, uint32_t upscale_factor);
+# SD_API bool upscale(upscaler_ctx_t* upscaler_ctx, sd_image_t input_image, uint32_t upscale_factor, sd_image_generation_result_t** result_out);
 @ctypes_function(
     "upscale",
     [
         upscaler_ctx_t_p_ctypes,  # upscaler_ctx
         sd_image_t,  # input_image
         ctypes.c_uint32,  # upscale_factor
+        ctypes.POINTER(ctypes.POINTER(sd_image_generation_result_t)),  # result_out
     ],
-    sd_image_t,
+    ctypes.c_bool,
 )
 def upscale(
     upscaler_ctx: upscaler_ctx_t_p,
     input_image: sd_image_t,
     upscale_factor: int,
+    result_out: ctypes.POINTER(ctypes.POINTER(sd_image_generation_result_t)),
     /,
-) -> sd_image_t: ...
+) -> bool: ...
 
 
 # -------------------------------------------
